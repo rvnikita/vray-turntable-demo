@@ -10,7 +10,29 @@
   "wool_boucle": "Plaid wool"
  },
  "configs": {
-  "chaise__ribbed_corduroy": [],
+  "chaise__ribbed_corduroy": [
+   0,
+   4,
+   8,
+   12,
+   16,
+   20,
+   24,
+   28
+  ],
+  "chaise__velour_velvet": [
+   0,
+   4,
+   8,
+   12,
+   16,
+   20,
+   24,
+   28
+  ],
+  "chaise__wool_boucle": [
+   0
+  ],
   "sofa3__ribbed_corduroy": [
    0,
    1,
