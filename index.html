@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V-Ray turntable</title>
+<style>
+:root { --bg:#f4f2ee; --card:#fff; --ink:#1d1d1b; --mute:#77736b; --line:#e3dfd7; --acc:#2f5d50; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 -apple-system, "Helvetica Neue", Arial, sans-serif; }
+main { max-width:1040px; margin:0 auto; padding:24px 16px 48px; display:grid; grid-template-columns: minmax(0,1.6fr) minmax(260px,1fr); gap:28px; }
+@media (max-width:760px){ main { grid-template-columns:1fr; gap:18px; } }
+.stage { background:var(--card); border-radius:14px; overflow:hidden; position:relative; aspect-ratio:1/1; touch-action:pan-y; cursor:grab; user-select:none; }
+.stage.drag { cursor:grabbing; }
+.stage img { width:100%; height:100%; object-fit:contain; display:block; pointer-events:none; }
+.hint { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); background:rgba(29,29,27,.72); color:#fff; font-size:13px; padding:6px 12px; border-radius:999px; transition:opacity .4s; }
+.load { position:absolute; left:0; top:0; height:3px; background:var(--acc); transition:width .2s; }
+h1 { font-size:26px; margin:4px 0 2px; letter-spacing:-.01em; }
+.sub { color:var(--mute); margin:0 0 22px; }
+h2 { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); margin:20px 0 10px; font-weight:600; }
+.pills { display:flex; flex-wrap:wrap; gap:8px; }
+.pill { border:1px solid var(--line); background:var(--card); border-radius:999px; padding:8px 14px; font:inherit; color:var(--ink); cursor:pointer; }
+.pill[aria-pressed=true] { border-color:var(--ink); box-shadow:inset 0 0 0 1px var(--ink); }
+.sw { display:flex; gap:12px; flex-wrap:wrap; }
+.sw button { width:48px; height:48px; border-radius:50%; border:2px solid transparent; padding:2px; background:none; cursor:pointer; }
+.sw button img { width:100%; height:100%; border-radius:50%; display:block; }
+.sw button[aria-pressed=true] { border-color:var(--ink); }
+.fname { margin-top:8px; color:var(--mute); }
+.meta { margin-top:28px; border-top:1px solid var(--line); padding-top:14px; color:var(--mute); font-size:13px; }
+.meta b { color:var(--ink); font-weight:600; }
+input[type=range] { width:100%; margin-top:14px; accent-color:var(--acc); }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <div class="stage" id="stage"><img id="frame" alt="Sofa"><div class="load" id="load"></div><div class="hint" id="wait" style="display:none;top:50%;bottom:auto;transform:translate(-50%,-50%)">Rendering this configuration… check back soon</div><div class="hint" id="hint">⟲ Drag to spin</div></div>
+    <input type="range" id="scrub" min="0" max="31" value="3" aria-label="Angle">
+  </div>
+  <div>
+    <h1>Modular sofa</h1>
+    <p class="sub">Prototype of a Cylindo-style viewer. Every frame is a V-Ray render.</p>
+    <h2>Layout</h2><div class="pills" id="layouts"></div>
+    <h2>Fabric</h2><div class="sw" id="fabrics"></div><div class="fname" id="fname"></div>
+    <div class="meta" id="meta"></div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let M, layout, fabric, frame = 3, cache = {};
+const cfg = () => `${layout}__${fabric}`;
+function url(c, i) { return `cache/${c}/${String(i).padStart(2,"0")}.webp`; }
+function have(c) { return (M.configs[c] || []); }
+function nearest(c, i) {
+  const f = have(c); if (!f.length) return null;
+  return f.reduce((b, x) => { const d = Math.min(Math.abs(x-i), M.frames-Math.abs(x-i)); return d < b[1] ? [x,d] : b; }, [f[0], 99])[0];
+}
+function show() {
+  const c = cfg(), n = nearest(c, frame);
+  $("wait").style.display = n === null ? "" : "none";
+  $("frame").style.visibility = n === null ? "hidden" : "visible";
+  if (n === null) { $("frame").removeAttribute("src"); return; }
+  $("frame").src = url(c, n); $("scrub").value = frame;
+}
+function preload(c) {
+  if (cache[c]) return; cache[c] = [];
+  const f = have(c); let done = 0;
+  f.forEach(i => { const im = new Image(); im.onload = im.onerror = () => { done++; $("load").style.width = (done < f.length ? 100*done/f.length : 0) + "%"; }; im.src = url(c, i); cache[c].push(im); });
+}
+function pick() {
+  document.querySelectorAll("#layouts .pill").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === layout));
+  document.querySelectorAll("#fabrics button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === fabric));
+  $("fname").textContent = M.fabrics[fabric];
+  preload(cfg()); show();
+  const n = have(cfg()).length;
+  $("meta").innerHTML = `<b>${n}/${M.frames}</b> frames for this config · ${360/M.frames}° per step · 768 px WebP<br>
+    Rendered offline with <b>V-Ray 7 for Blender</b> (Community Edition), denoised, cached per configuration. The browser only swaps images.`;
+}
+fetch("manifest.json", {cache:"no-store"}).then(r => r.json()).then(m => {
+  M = m; layout = Object.keys(M.layouts)[0]; fabric = Object.keys(M.fabrics)[0];
+  $("scrub").max = M.frames - 1;
+  for (const [k, v] of Object.entries(M.layouts)) { const b = document.createElement("button"); b.className = "pill"; b.dataset.k = k; b.textContent = v; b.onclick = () => { layout = k; pick(); }; $("layouts").append(b); }
+  for (const [k, v] of Object.entries(M.fabrics)) { const b = document.createElement("button"); b.dataset.k = k; b.title = v; b.innerHTML = `<img src="swatch/${k}.webp" alt="${v}">`; b.onclick = () => { fabric = k; pick(); }; $("fabrics").append(b); }
+  pick();
+});
+// drag to spin with a little inertia
+let x0 = null, f0 = 0, v = 0, lastX = 0, lastT = 0;
+const st = $("stage"), PX = 14;
+st.addEventListener("pointerdown", e => { x0 = e.clientX; f0 = frame; v = 0; lastX = e.clientX; lastT = performance.now(); st.setPointerCapture(e.pointerId); st.classList.add("drag"); $("hint").style.opacity = 0; });
+st.addEventListener("pointermove", e => {
+  if (x0 === null) return;
+  const t = performance.now(); v = (e.clientX - lastX) / Math.max(1, t - lastT); lastX = e.clientX; lastT = t;
+  frame = ((f0 + Math.round((e.clientX - x0) / PX)) % M.frames + M.frames) % M.frames; show();
+});
+const end = () => { if (x0 === null) return; x0 = null; st.classList.remove("drag"); spin(v * 16 / PX); };
+st.addEventListener("pointerup", end); st.addEventListener("pointercancel", end);
+let acc = 0;
+function spin(speed) {
+  if (Math.abs(speed) < 0.05) return;
+  acc += speed; while (Math.abs(acc) >= 1) { frame = (frame + Math.sign(acc) + M.frames) % M.frames; acc -= Math.sign(acc); }
+  show(); requestAnimationFrame(() => spin(speed * 0.93));
+}
+$("scrub").addEventListener("input", e => { frame = +e.target.value; show(); });
+</script>
+</body>
+</html>
